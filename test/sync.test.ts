@@ -25,7 +25,7 @@ afterAll(() => admin.close());
 /** A server in this process, on a database of its own, and tabs on one board of it. */
 async function setup() {
   const sql = new SQL(await database(admin, cleanup), { max: 10 });
-  const app = await start({ sql, port: 0, mutators: testing });
+  let app = await start({ sql, port: 0, mutators: testing });
   cleanup.unshift(async () => {
     await app.stop();
     await sql.close();
@@ -34,6 +34,12 @@ async function setup() {
   return {
     sql,
     board,
+    /** Stops the server and starts it again on the same port, as a deploy does. */
+    async restart() {
+      const port = app.server.port!; // a stopped server has none
+      await app.stop();
+      app = await start({ sql, port, mutators: testing });
+    },
     /** A tab. The tabs of one browser share its store and its channel. */
     async tab(
       browser = { store: new MemoryStore(), channel: newId("browser_") },
@@ -251,4 +257,23 @@ test("a pull keeps the pending edits on top of what it brings", async () => {
   );
   expect(titles(author.view).sort()).toEqual(["mine", "theirs"]);
   expect(author.pending).toBe(1);
+});
+
+test("5: after its server restarts, a tab hears of edits again before its next pull", async () => {
+  const t = await setup();
+  const watcher = await t.tab();
+  const editor = await t.tab();
+  await t.restart();
+  const column = newId("col_");
+  await editor.mutate("createColumn", {
+    id: column,
+    title: "To do",
+    after: null,
+  });
+  // Well before the pull every 30 seconds
+  await until(
+    "the column in the other tab",
+    () => watcher.view.get(column),
+    10_000,
+  );
 });

@@ -291,6 +291,8 @@ function page(
       evaluate<string[]>(
         "[...document.querySelectorAll('.card')].map((card) => card.textContent)",
       ),
+    /** Empties the browser's HTTP cache, as it may do any time. The service worker's stays. */
+    clearCache: () => call("Network.clearBrowserCache"),
     offline: (offline: boolean) =>
       call("Network.emulateNetworkConditions", {
         offline,
@@ -359,6 +361,8 @@ test("1 and 6: edits made offline outlive their tab, open with no network and re
     "the edits waiting",
     "document.querySelector('.status').textContent === 'Offline · 2 edits waiting'",
   );
+  // The app must open from what the service worker keeps, not from the HTTP cache
+  await tab.clearCache();
   await tab.close();
 
   const again = await profile.tab(`${server.url}/${board}`);
