@@ -416,8 +416,13 @@ its database.
 2. **Does Safari keep the storage of a site that got persistent storage?** WebKit says it
    grants it based on signs such as the site being added to the Home Screen. To be tried in
    Safari before promising anything beyond section 4.
-   _Still open._ The tests drive Chrome only: Safari and Firefox were not tried, dragging
-   included.
+   _Still open, for how long Safari keeps it._ Safari 26.5 was tried with a script over
+   safaridriver and by hand: a board takes edits with the server down, opens again from the
+   service worker after its tab closed, two tabs show each other's edits, and dragging works.
+   The site did not get persistent storage: `navigator.storage.persisted()` was false after
+   the app asked for it, in a normal window as in an automated one. Pending edits last as
+   long as Safari keeps the site's storage, which was not measured. The keyboard in Safari
+   and Firefox were not tried; the tests drive Chrome only.
 3. **2,000 rows, and the whole board loaded on every push.** It keeps the server's code the
    same as the browser's. Is that ceiling right for a demo?
    _Yes._ Measured on an Apple M2 with 1,995 rows: a push of one edit takes 2.8 ms (median,
