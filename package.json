@@ -12,6 +12,7 @@
     "start": "bun src/main.ts",
     "db": "docker run -d --rm --name same-page-pg -e POSTGRES_HOST_AUTH_METHOD=trust -p 127.0.0.1:54331:5432 postgres:18-alpine",
     "test": "bun test",
+    "mutate": "bun test/mutate.ts",
     "typecheck": "bun check",
     "format": "bun fmt"
   },
