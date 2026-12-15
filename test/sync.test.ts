@@ -277,3 +277,19 @@ test("5: after its server restarts, a tab hears of edits again before its next p
     10_000,
   );
 });
+
+test("4: a push that failed is sent again, with no one saying the network is back", async () => {
+  const t = await setup();
+  const net = network();
+  const tab = await t.tab(undefined, { fetch: net.fetch });
+  net.up = false;
+  const column = newId("col_");
+  await tab.mutate("createColumn", { id: column, title: "To do", after: null });
+  await sleep(200); // its push fails meanwhile
+  net.up = true;
+  await until(
+    "the column at the server",
+    async () => (await t.sql`select 1 from rows where id = ${column}`).length,
+  );
+  await until("nothing pending", () => tab.pending === 0);
+});
