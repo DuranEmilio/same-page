@@ -74,8 +74,6 @@ export class Sync {
   view = new Board();
   /** Whether the last request reached the server. */
   online = true;
-  /** Whether a push is on its way. */
-  pushing = false;
 
   #options: Required<Omit<Options, "onRejected">> & Pick<Options, "onRejected">;
   #client = `c_${crypto.randomUUID().replaceAll("-", "")}`;
@@ -280,14 +278,10 @@ export class Sync {
     await this.#serial(() => this.#load());
     const batch = this.#pending.slice(0, BATCH);
     if (batch.length === 0) return;
-    this.pushing = true;
-    this.#changed();
     const { status } = await this.#request("push", {
       client: this.#client,
       mutations: batch,
     });
-    this.pushing = false;
-    this.#changed();
     if (status === 200) {
       this.#pushFailures = 0;
       // The answer changes nothing on the screen: the pull that brings the effect drops
