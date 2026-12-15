@@ -75,8 +75,10 @@ async function launch() {
     number,
     { resolve: (value: any) => void; reject: (error: Error) => void }
   >();
+  const heard = new Map<string, (params: any) => void>();
   socket.onmessage = ({ data }) => {
     const message = JSON.parse(String(data));
+    heard.get(`${message.sessionId} ${message.method}`)?.(message.params);
     const asked = waiting.get(message.id);
     if (!asked) return;
     waiting.delete(message.id);
@@ -120,9 +122,13 @@ async function launch() {
           });
           const call = (method: string, params: object = {}) =>
             send(method, params, sessionId);
+          const next = (method: string) =>
+            new Promise<any>((resolve) =>
+              heard.set(`${sessionId} ${method}`, resolve),
+            );
           await call("Network.enable");
           await call("Page.navigate", { url });
-          const tab = page(call, () =>
+          const tab = page(call, next, () =>
             send("Target.closeTarget", { targetId }),
           );
           await tab.until("the page", "document.readyState === 'complete'");
@@ -135,8 +141,17 @@ async function launch() {
 
 type Call = (method: string, params?: object) => Promise<any>;
 
+const KEYS = {
+  Enter: { code: "Enter", windowsVirtualKeyCode: 13, text: "\r" },
+  Escape: { code: "Escape", windowsVirtualKeyCode: 27 },
+};
+
 /** What a test does in a tab, as a person would. */
-function page(call: Call, close: () => Promise<unknown>) {
+function page(
+  call: Call,
+  next: (method: string) => Promise<any>,
+  close: () => Promise<unknown>,
+) {
   async function evaluate<T>(expression: string): Promise<T> {
     const { result, exceptionDetails } = await call("Runtime.evaluate", {
       expression,
@@ -150,18 +165,103 @@ function page(call: Call, close: () => Promise<unknown>) {
     }
     return result.value;
   }
-  const key = (type: string) =>
-    call("Input.dispatchKeyEvent", {
-      type,
-      key: "Enter",
-      code: "Enter",
-      windowsVirtualKeyCode: 13,
-      text: type === "keyDown" ? "\r" : undefined,
+  async function press(key: keyof typeof KEYS) {
+    await call("Input.dispatchKeyEvent", {
+      type: "keyDown",
+      key,
+      ...KEYS[key],
     });
+    await call("Input.dispatchKeyEvent", { type: "keyUp", key, ...KEYS[key] });
+  }
+  /** Focuses the control with this role and name, found as assistive technology finds it. */
+  async function focus(role: string, name: string) {
+    const { root } = await call("DOM.getDocument", { depth: 0 });
+    const { nodes } = await call("Accessibility.queryAXTree", {
+      nodeId: root.nodeId,
+      role,
+      accessibleName: name,
+    });
+    const found = nodes.find((node: any) => !node.ignored);
+    if (!found) throw new Error(`no ${role} named '${name}'`);
+    await call("DOM.focus", { backendNodeId: found.backendDOMNodeId });
+  }
+  /** Where an element is on the screen, at a point given in fractions of its box. */
+  const at = (element: string, x: number, y: number) =>
+    evaluate<{ x: number; y: number }>(
+      `(() => { const box = (${element}).getBoundingClientRect();
+        return { x: box.left + box.width * ${x}, y: box.top + box.height * ${y} }; })()`,
+    );
 
   return {
     evaluate,
     close,
+    press,
+    focus,
+    /** Opens the dialog of the button with this name, from the keyboard. */
+    async open(name: string) {
+      await focus("button", name);
+      await press("Enter");
+      await this.until(
+        `the dialog of ${name}`,
+        "document.querySelector('dialog[open]')",
+      );
+    },
+    /** Replaces the text of the field with this name. */
+    async fill(name: string, text: string) {
+      await focus("textbox", name);
+      await evaluate("document.activeElement.select()");
+      await call("Input.insertText", { text });
+    },
+    /** Picks an option of the menu with this name. Chrome's own menu takes the keyboard. */
+    async choose(name: string, option: string) {
+      await focus("combobox", name);
+      await evaluate(`(() => {
+        const menu = document.activeElement;
+        menu.value = [...menu.options].find((one) => one.text === ${JSON.stringify(option)}).value;
+      })()`);
+    },
+    /** The controls that assistive technology finds with no name. */
+    async unlabeled() {
+      const { nodes } = await call("Accessibility.getFullAXTree");
+      return nodes
+        .filter(
+          (node: any) =>
+            !node.ignored &&
+            ["button", "textbox", "combobox", "link"].includes(
+              node.role?.value,
+            ) &&
+            !node.name?.value,
+        )
+        .map((node: any) => node.role.value);
+    },
+    /** Drags with the mouse from one element to a point of another, as Chrome would. */
+    async drag(from: string, to: string, x: number, y: number) {
+      const start = await at(from, 0.5, 0.5);
+      const end = await at(to, x, y);
+      await call("Input.setInterceptDrags", { enabled: true });
+      const dragged = next("Input.dragIntercepted");
+      await call("Input.dispatchMouseEvent", { type: "mouseMoved", ...start });
+      await call("Input.dispatchMouseEvent", {
+        type: "mousePressed",
+        ...start,
+        button: "left",
+        clickCount: 1,
+      });
+      await call("Input.dispatchMouseEvent", {
+        type: "mouseMoved",
+        ...end,
+        button: "left",
+      });
+      const { data } = await dragged;
+      for (const type of ["dragEnter", "dragOver", "drop"])
+        await call("Input.dispatchDragEvent", { type, ...end, data });
+      await call("Input.dispatchMouseEvent", {
+        type: "mouseReleased",
+        ...end,
+        button: "left",
+        clickCount: 1,
+      });
+    },
     /** Waits for `expression` to be true in the page, through reloads. */
     async until(what: string, expression: string, ms = 15_000) {
       const deadline = Date.now() + ms;
@@ -185,15 +285,12 @@ function page(call: Call, close: () => Promise<unknown>) {
         `document.querySelector('[aria-label="${label}"]').focus()`,
       );
       await call("Input.insertText", { text });
-      await key("keyDown");
-      await key("keyUp");
+      await press("Enter");
     },
     cards: () =>
       evaluate<string[]>(
         "[...document.querySelectorAll('.card')].map((card) => card.textContent)",
       ),
-    status: () =>
-      evaluate<string>("document.querySelector('.status')?.textContent"),
     offline: (offline: boolean) =>
       call("Network.emulateNetworkConditions", {
         offline,
@@ -266,7 +363,11 @@ test("1 and 6: edits made offline outlive their tab, open with no network and re
 
   const again = await profile.tab(`${server.url}/${board}`);
   await again.until("the edits, with no network", showsCard("Fix login"));
-  expect(await again.status()).toBe("Offline · 2 edits waiting");
+  // Until its first request fails, the tab cannot know there is no network
+  await again.until(
+    "the edits waiting",
+    "document.querySelector('.status').textContent === 'Offline · 2 edits waiting'",
+  );
 
   await server.start();
   await again.evaluate("dispatchEvent(new Event('online'))");
@@ -332,4 +433,169 @@ test("5: two profiles on one board, one of them offline a while, end showing the
   expect((await a.cards()).sort()).toEqual(both);
   expect((await b.cards()).sort()).toEqual(both);
   expect(await a.cards()).toEqual(await b.cards());
+});
+
+const card = (title: string) =>
+  `[...document.querySelectorAll('.card')].find((card) => card.textContent === ${JSON.stringify(title)})`;
+const column = (title: string) =>
+  `document.querySelector(${JSON.stringify(`[aria-label="${title}"]`)})`;
+const order = (selector: string) =>
+  `[...document.querySelectorAll(${JSON.stringify(selector)})].map((one) => one.textContent).join(", ")`;
+
+/** A board with columns and cards, each added once the last one shows. */
+async function board(url: string, columns: Record<string, string[]>) {
+  const tab = await (await chrome.profile()).tab(url);
+  await tab.until("the board", "document.querySelector('.board')");
+  for (const [title, cards] of Object.entries(columns)) {
+    await tab.type("New column", title);
+    await tab.until(`the column ${title}`, column(title));
+    for (const one of cards) {
+      await tab.type(`New card in ${title}`, one);
+      await tab.until(`the card ${one}`, card(one));
+    }
+  }
+  return tab;
+}
+
+test("the board: every action works from a keyboard, and every control has a name", async () => {
+  const server = await serve();
+  const tab = await board(`${server.url}/${newId("b_")}`, {
+    "To do": ["Fix login", "Write docs"],
+    Done: [],
+  });
+  expect(await tab.unlabeled()).toEqual([]);
+
+  await tab.open("Untitled board");
+  expect(await tab.unlabeled()).toEqual([]);
+  await tab.fill("Title", "Launch");
+  await tab.press("Enter");
+  await tab.until(
+    "the title",
+    "document.querySelector('h1').textContent === 'Launch'",
+  );
+
+  await tab.open("Fix login");
+  expect(await tab.unlabeled()).toEqual([]);
+  await tab.fill("Title", "Fix sign-in");
+  await tab.fill("Description", "It fails on Safari.");
+  await tab.choose("Place", "First in 'Done'");
+  await tab.focus("button", "Save");
+  await tab.press("Enter");
+  await tab.until(
+    "the card in Done",
+    `${column("Done")}.textContent.includes('Fix sign-in')`,
+  );
+  await tab.until(
+    "focus on the moved card",
+    "document.activeElement.textContent === 'Fix sign-in'",
+  );
+
+  await tab.open("Done");
+  expect(await tab.unlabeled()).toEqual([]);
+  await tab.fill("Title", "Shipped");
+  await tab.choose("Place", "First");
+  await tab.press("Enter");
+  await tab.until(
+    "the column first",
+    `${order(".column h2")} === 'Shipped, To do'`,
+  );
+  await tab.until(
+    "focus on the moved column",
+    "document.activeElement.textContent === 'Shipped'",
+  );
+
+  await tab.open("Write docs");
+  await tab.fill("Title", "Not saved");
+  await tab.press("Escape");
+  await tab.until("the dialog closed", "!document.querySelector('dialog')");
+  await tab.open("Write docs");
+  await tab.focus("button", "Delete card");
+  await tab.press("Enter");
+  await tab.until("the card gone", `!${card("Write docs")}`);
+
+  await tab.open("To do");
+  await tab.focus("button", "Delete column");
+  await tab.press("Enter");
+  await tab.until("the column gone", `!${column("To do")}`);
+
+  await until("the server's table", async () => {
+    const rows =
+      await server.sql`select data from rows where data is not null order by data->>'kind'`;
+    return Bun.deepEquals(
+      rows.map(({ data }: any) => [data.kind, data.title, data.description]),
+      [
+        ["board", "Launch", undefined],
+        ["card", "Fix sign-in", "It fails on Safari."],
+        ["column", "Shipped", undefined],
+      ],
+    );
+  });
+});
+
+test("cards and columns move by dragging", async () => {
+  const server = await serve();
+  const tab = await board(`${server.url}/${newId("b_")}`, {
+    "To do": ["A", "B", "C"],
+    Done: [],
+  });
+
+  await tab.drag(card("C"), card("A"), 0.5, 0.1);
+  await tab.until(
+    "C first",
+    `${order("[aria-label='To do'] .card")} === 'C, A, B'`,
+  );
+  await tab.drag(card("C"), card("B"), 0.5, 0.9);
+  await tab.until(
+    "C last again",
+    `${order("[aria-label='To do'] .card")} === 'A, B, C'`,
+  );
+  await tab.drag(card("A"), column("Done"), 0.5, 0.9);
+  await tab.until("A in Done", `${order("[aria-label='Done'] .card")} === 'A'`);
+  await tab.drag(
+    `${column("Done")}.querySelector('h2')`,
+    column("To do"),
+    0.1,
+    0.5,
+  );
+  await tab.until("Done first", `${order(".column h2")} === 'Done, To do'`);
+
+  const other = await (
+    await chrome.profile()
+  ).tab(await tab.evaluate("location.href"));
+  await other.until(
+    "the same board elsewhere",
+    `${order(".column h2")} === 'Done, To do' && ${order(".card")} === 'A, B, C'`,
+  );
+});
+
+test("one person changes a card's title and another its description, and both changes stay", async () => {
+  const server = await serve();
+  const url = `${server.url}/${newId("b_")}`;
+  const a = await board(url, { "To do": ["Fix login"] });
+  const b = await (await chrome.profile()).tab(url);
+  await b.until("the card", card("Fix login"));
+
+  await a.open("Fix login");
+  await b.open("Fix login");
+  await b.fill("Description", "It fails on Safari.");
+  await b.focus("button", "Save");
+  await b.press("Enter");
+  await until(
+    "the description at the server",
+    async () =>
+      (
+        await server.sql`select 1 from rows where data->>'description' = 'It fails on Safari.'`
+      ).length,
+  );
+  await a.fill("Title", "Fix sign-in");
+  await a.press("Enter");
+
+  await b.until("the new title", card("Fix sign-in"));
+  await until(
+    "both changes at the server",
+    async () =>
+      (
+        await server.sql`select 1 from rows where data->>'title' = 'Fix sign-in' and data->>'description' = 'It fails on Safari.'`
+      ).length,
+  );
 });
