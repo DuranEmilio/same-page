@@ -28,6 +28,8 @@ jobs:
         with:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
+      # The browser tests drive this Chrome
+      - run: google-chrome --version
       - run: bun check
       - run: bun fmt --check
       - run: bun test
