@@ -74,9 +74,9 @@ browser that wipes that storage takes the edit with it.
 the real sync code with a store in memory against two server processes, while a `fetch`
 drops requests and loses answers, servers are killed and started again every second, and
 clients go offline and reopen their tabs. Each client also adds numbers to a counter, so a
-mutation applied twice would show. In CI, 50 clients make 5,000 edits on one board; in four
-runs, 22 to 24 servers were killed, 5,500 to 8,400 requests were dropped, 800 to 1,000
-answers were lost, and clients went offline 230 to 270 times. At the end every screen showed
+mutation applied twice would show. In CI, 50 clients make 5,000 edits on one board; in seven
+runs, 22 to 24 servers were killed, 5,400 to 9,300 requests were dropped, 800 to 1,050
+answers were lost, and clients went offline 230 to 280 times. At the end every screen showed
 the table, every counter was right, and every mutation was applied or rejected once.
 
 [`test/browser.test.ts`](test/browser.test.ts) drives Chrome without a window. A board is
