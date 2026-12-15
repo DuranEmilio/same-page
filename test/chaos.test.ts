@@ -175,7 +175,9 @@ test("2, 4 and 5: under failures, every mutation ends once and every screen show
 
   failing = false;
   await killing;
-  for (const client of clients) for (const tab of client.tabs) tab.reconnect();
+  // Nobody says the network is back: the tabs' own retries, streams and pulls must end
+  // every mutation, as after a server restarts
+  const quiet = performance.now();
 
   const tabs = clients.flatMap((client) => client.tabs);
   const showsTable = (view: Board, rows: Map<string, unknown>) =>
@@ -199,6 +201,7 @@ test("2, 4 and 5: under failures, every mutation ends once and every screen show
     },
     60_000,
   );
+  const settled = performance.now();
 
   const ended =
     await sql`select id, last_mutation_id from clients where board = ${board}`;
@@ -225,7 +228,8 @@ test("2, 4 and 5: under failures, every mutation ends once and every screen show
     `chaos: ${CLIENTS} clients, ${clients.reduce((sum, c) => sum + c.stored, 0)} mutations stored, ` +
       `${rejections.length} rejected, ${current.size} rows; ` +
       `${happened.dropped} requests dropped, ${happened.lost} answers lost, ` +
-      `${happened.kills} servers killed, ${happened.offline} times offline, ${happened.restarts} tabs reopened`,
+      `${happened.kills} servers killed, ${happened.offline} times offline, ${happened.restarts} tabs reopened; ` +
+      `quiet after ${((settled - quiet) / 1000).toFixed(1)} s`,
   );
   expect(happened.kills).toBeGreaterThan(0);
 }, 120_000);

@@ -225,11 +225,17 @@ export class Sync {
   #once(what: "push" | "pull", work: () => Promise<void>) {
     this.#again[what] = true;
     this.#running[what] ??= (async () => {
-      while (this.#again[what] && !this.#closed) {
-        this.#again[what] = false;
-        await work().catch(console.error);
+      try {
+        while (this.#again[what] && !this.#closed) {
+          this.#again[what] = false;
+          await work().catch(console.error);
+        }
+      } finally {
+        // In the same step that ends the loop: a call a moment later starts a new one,
+        // instead of finding this one about to end and leaving its work undone
+        this.#running[what] = undefined;
       }
-    })().finally(() => (this.#running[what] = undefined));
+    })();
     return this.#running[what];
   }
 
