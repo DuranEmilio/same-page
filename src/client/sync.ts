@@ -240,17 +240,15 @@ export class Sync {
   }
 
   async #request(path: string, body: unknown) {
-    const { server, board } = this.#options;
+    // Called on its own: a browser's fetch called as a method of another object throws
+    const { server, board, fetch } = this.#options;
     try {
-      const response = await this.#options.fetch(
-        `${server}/api/boards/${board}/${path}`,
-        {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify(body),
-          signal: AbortSignal.timeout(10_000),
-        },
-      );
+      const response = await fetch(`${server}/api/boards/${board}/${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(10_000),
+      });
       const json =
         response.ok || response.status === 409 ? await response.json() : null;
       this.#online(true);
@@ -325,15 +323,12 @@ export class Sync {
 
   /** Reads the board's event stream, and opens it again whenever it ends. */
   async #listen() {
-    const { server, board } = this.#options;
+    const { server, board, fetch } = this.#options;
     for (let failures = 0; !this.#closed; failures++) {
       try {
-        const response = await this.#options.fetch(
-          `${server}/api/boards/${board}/events`,
-          {
-            signal: this.#stream.signal,
-          },
-        );
+        const response = await fetch(`${server}/api/boards/${board}/events`, {
+          signal: this.#stream.signal,
+        });
         this.#online(true);
         if (!response.ok || !response.body)
           throw new Error(`events: ${response.status}`);
