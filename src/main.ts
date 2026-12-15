@@ -1,4 +1,5 @@
 import { SQL, type Server } from "bun";
+import app from "./client/index.html";
 import { mutators as all, type Mutators } from "./mutators.ts";
 import {
   CHANNEL,
@@ -48,6 +49,15 @@ export async function start({
   retentionDays?: number;
 }) {
   await migrate(sql);
+  // No page imports the service worker, so Bun does not bundle it with the app
+  const built = await Bun.build({
+    entrypoints: [`${import.meta.dir}/client/sw.ts`],
+    target: "browser",
+    minify: true,
+  });
+  if (!built.success)
+    throw new AggregateError(built.logs, "the service worker did not build");
+  const worker = await built.outputs[0]!.text();
   const events = createEvents();
   // Every instance listens, so a push on one reaches the streams on all of them. Without
   // LISTEN (a pooler in transaction mode) the clients still pull every 30 seconds
@@ -60,6 +70,8 @@ export async function start({
     60 * 60 * 1000,
   );
 
+  const missing = () =>
+    Response.json({ error: "no such route" }, { status: 404 });
   const api =
     (handler: Handler) =>
     async (
@@ -118,8 +130,19 @@ export async function start({
           return new Response("the database does not answer", { status: 503 });
         }
       },
+      // At the root, so its scope is the whole app
+      "/sw.js": new Response(worker, {
+        headers: {
+          "content-type": "text/javascript",
+          "cache-control": "no-cache",
+        },
+      }),
+      "/api": missing,
+      "/api/*": missing,
+      // Every other route serves the app, which reads the board from the path
+      "/*": app,
     },
-    fetch: () => Response.json({ error: "no such route" }, { status: 404 }),
+    fetch: missing,
   });
 
   return {

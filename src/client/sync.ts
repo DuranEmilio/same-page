@@ -266,6 +266,18 @@ export class Sync {
   }
 
   async #pushOnce() {
+    // A Web Lock keeps two tabs from sending the same mutations at the same moment. Promise 2
+    // does not depend on it, and Bun has none
+    const locks = globalThis.navigator?.locks;
+    if (!locks) return this.#pushLocked();
+    await locks.request(`same-page ${this.#options.board}`, () =>
+      this.#pushLocked(),
+    );
+  }
+
+  async #pushLocked() {
+    // The tab that held the lock may have ended what this one still has
+    await this.#serial(() => this.#load());
     const batch = this.#pending.slice(0, BATCH);
     if (batch.length === 0) return;
     this.pushing = true;

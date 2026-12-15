@@ -254,6 +254,7 @@ export async function forget(sql: SQL, days: number) {
 /** The event streams open in this process, by board. */
 export function createEvents() {
   const streams = new Map<string, Set<ReadableStreamDefaultController>>();
+  let closed = false;
   const encoder = new TextEncoder();
   const drop = (board: string, stream: ReadableStreamDefaultController) => {
     const open = streams.get(board);
@@ -281,6 +282,9 @@ export function createEvents() {
   return {
     /** A stream of the board's versions that starts with the current one. */
     open(board: string, version: number) {
+      // Once closed, a stream opened in the moment before the server stops listening would
+      // stay open and keep it from stopping
+      if (closed) return new Response(null, { status: 503 });
       let self: ReadableStreamDefaultController;
       const body = new ReadableStream({
         start(stream) {
@@ -308,6 +312,7 @@ export function createEvents() {
     },
 
     close() {
+      closed = true;
       clearInterval(beat);
       for (const open of streams.values()) {
         for (const stream of open) {
