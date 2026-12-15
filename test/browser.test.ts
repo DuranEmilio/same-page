@@ -494,6 +494,8 @@ test("the board: every action works from a keyboard, and every control has a nam
   expect(await tab.unlabeled()).toEqual([]);
   await tab.fill("Title", "Shipped");
   await tab.choose("Place", "First");
+  // Enter on a menu does not send its form on Linux, as HTML says
+  await tab.focus("button", "Save");
   await tab.press("Enter");
   await tab.until(
     "the column first",
