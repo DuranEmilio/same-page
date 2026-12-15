@@ -281,9 +281,10 @@ function page(
     },
     /** Types into the field with this label and presses Enter. */
     async type(label: string, text: string) {
-      await evaluate(
-        `document.querySelector('[aria-label="${label}"]').focus()`,
-      );
+      // The board shows once the tab has read its copy, a moment after the page loads
+      const field = `document.querySelector('[aria-label="${label}"]')`;
+      await this.until(`the field ${label}`, field);
+      await evaluate(`${field}.focus()`);
       await call("Input.insertText", { text });
       await press("Enter");
     },
