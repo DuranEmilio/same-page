@@ -1,8 +1,9 @@
 # same-page: specification of version 0.1
 
-**Status: draft.** This document says what the app does, what it does not do, and how its
-promises are tested. It is written before the code. What is still undecided is listed in
-[Open questions](#12-open-questions).
+**Status: implemented in version 0.1.** This document says what the app does, what it does not
+do, and how its promises are tested. It was written before the code, and changed with it
+where the code showed it wrong. [Open questions](#12-open-questions) has the answers found
+since, and what is still undecided.
 
 ## 1. What it is
 
@@ -99,8 +100,9 @@ Each of these has a test (section 9).
 - **Board**: its title, columns from left to right, cards from top to bottom. Add, rename,
   reorder and delete columns. Add, edit, move and delete cards. Moving works by dragging and
   from a menu that a keyboard reaches.
-- **Status**: `Synced` when nothing is pending, `Saving…` while a push is on its way, and
-  `Offline · 3 edits waiting` without a network.
+- **Status**: `Synced` when nothing is pending, `Saving…` while edits are pending and the
+  server answers, and `Offline · 3 edits waiting` when the last request did not reach it, or
+  `Offline` with nothing pending.
 - **Rejected edits**: a notice says what was not applied and why, such as "Your move of 'Fix
   login' was not applied: the card was deleted."
 
@@ -183,7 +185,8 @@ Content-Type: application/json
 
 - Mutations go in order with consecutive ids: at most 100 per push and 256 KiB per body.
 - A mutation the server already ended is skipped. One that would leave a gap stops the push
-  with `409` and the id the server expects. Only a bug causes that.
+  with `409` and the id the server expects. Only a bug, or a database restored from a backup
+  (open question 7), causes that.
 - The first push that names a board creates it.
 - The answer changes nothing on the screen yet. The client drops its pending mutations when a
   pull brings their effect, so the screen never shows a state between the two.
@@ -340,7 +343,9 @@ mutations applied once.
 
 ## 9. How the promises are tested
 
-The tests run against a real PostgreSQL, with the server in processes of its own.
+The tests run against a real PostgreSQL. The chaos test and the test of events across
+processes run the server in processes of their own and kill them with `SIGKILL`; the others
+run it in the test's process.
 
 The protocol, in Bun:
 
@@ -405,16 +410,35 @@ its database.
 ## 12. Open questions
 
 1. **The name.** `same-page` is free on npm: every device ends on the same page.
+   _Still open._ The code uses it for the IndexedDB database, the BroadcastChannel and the
+   channel of `NOTIFY`, and nothing is published, so it can still change.
 2. **Does Safari keep the storage of a site that got persistent storage?** WebKit says it
    grants it based on signs such as the site being added to the Home Screen. To be tried in
    Safari before promising anything beyond section 4.
+   _Still open._ The tests drive Chrome only: Safari and Firefox were not tried, dragging
+   included.
 3. **2,000 rows, and the whole board loaded on every push.** It keeps the server's code the
    same as the browser's. Is that ceiling right for a demo?
+   _Yes._ Measured on an Apple M2 with 1,995 rows: a push of one edit takes 2.8 ms (median,
+   5.4 ms at p95) and a pull of the whole board 3.3 ms. Chrome shows the board 140 to 210 ms
+   after the page starts to load, and an added card 70 to 110 ms after Enter, against 1 to
+   3 ms on an empty board: a tab reads its whole copy again after every edit, and draws the
+   board again.
 4. **A rejection is shown only to its author.** No one else saw the edit. The other choice is
    a log of the board for everyone.
+   _Only to its author._ A log for everyone belongs with history, in section 11.
 5. **Events or a WebSocket.** Server-sent events are plain HTTP and reconnect by themselves,
    but some proxies hold them back. To be checked behind the proxy of the demo.
-6. **Where the demo runs.**
+   _Events, until the demo says otherwise._ Bun 1.4.4 closes a connection that is quiet for
+   10 seconds (measured), so a stream turns its own timeout off and sends a comment line
+   every 15 seconds for the proxies in between. A tab whose stream is cut still pulls every
+   30 seconds. There is no demo yet to check it behind.
+6. **Where the demo runs.** _Still open_, like the demo (section 11).
+7. **A database restored from a backup.** A client whose pending mutations come after the
+   last one the restored database has for it gets `409` on every push. A pull resets its copy
+   but not its mutation ids, so those mutations never end. Promise 4 assumes the database
+   keeps what it committed. A client could start over instead: a new client id, and its
+   pending mutations numbered again from 1.
 
 ## Prior art
 
