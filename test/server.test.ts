@@ -10,33 +10,20 @@ import {
 } from "bun:test";
 import { start } from "../src/main.ts";
 import { forget } from "../src/server.ts";
-import { until } from "./helpers.ts";
+import { DATABASE, database as own, newId, spawn, until } from "./helpers.ts";
 
-const base =
-  process.env.DATABASE_URL ?? "postgres://postgres@127.0.0.1:54331/postgres";
-const admin = new SQL(base, { max: 2 });
+const admin = new SQL(DATABASE, { max: 2 });
 setDefaultTimeout(20_000);
 
-const newId = (prefix: string) =>
-  prefix + crypto.randomUUID().replaceAll("-", "");
 type Mutation = [name: string, args: Record<string, unknown>];
 
 // Every test gets a database of its own
-let databases = 0;
 const cleanup: (() => unknown)[] = [];
 afterEach(async () => {
   for (const undo of cleanup.splice(0)) await undo();
 });
 afterAll(() => admin.close());
-
-async function database() {
-  const name = `test_${process.pid}_${++databases}`;
-  await admin.unsafe(`create database ${name}`);
-  cleanup.push(() => admin.unsafe(`drop database ${name} with (force)`));
-  const url = new URL(base);
-  url.pathname = `/${name}`;
-  return url.href;
-}
+const database = () => own(admin, cleanup);
 
 async function call(
   url: string,
@@ -110,25 +97,9 @@ async function listen(at: string, board: string) {
   return versions;
 }
 
-/** `bun src/main.ts` in a process of its own, to be killed. */
-async function spawn(url: string) {
-  const child = Bun.spawn(["bun", `${import.meta.dir}/../src/main.ts`], {
-    env: { ...process.env, DATABASE_URL: url, PORT: "0" },
-    stdout: "pipe",
-    stderr: "inherit",
-  });
-  cleanup.unshift(async () => {
-    child.kill("SIGKILL");
-    await child.exited;
-  });
-  let out = "";
-  for await (const chunk of child.stdout) {
-    out += new TextDecoder().decode(chunk);
-    const listening = out.match(/listening on (\S+)/);
-    if (listening) return listening[1]!;
-  }
-  throw new Error("the server stopped before it listened");
-}
+/** `bun src/main.ts` in a process of its own, to be killed. Its URL ends in a slash. */
+const instance = async (url: string) =>
+  `${(await spawn(`${import.meta.dir}/../src/main.ts`, url, cleanup)).url}/`;
 
 test("2: a push sent twice is applied once", async () => {
   const t = await setup();
@@ -312,7 +283,7 @@ test("5: a pull misses nothing", async () => {
 
 test("5: a push reaches the event streams on every process", async () => {
   const url = await database();
-  const [one, two] = await Promise.all([spawn(url), spawn(url)]);
+  const [one, two] = await Promise.all([instance(url), instance(url)]);
   const board = newId("b_");
   const versions = await listen(two, board);
   await until(
