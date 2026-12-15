@@ -52,9 +52,13 @@ export async function start({
   // Every instance listens, so a push on one reaches the streams on all of them. Without
   // LISTEN (a pooler in transaction mode) the clients still pull every 30 seconds
   const subscription = await sql.listen(CHANNEL, events.announce);
-  const forgetting = () => forget(sql, retentionDays).catch(console.error);
-  forgetting();
-  const hourly = setInterval(forgetting, 60 * 60 * 1000);
+  let forgetting = forget(sql, retentionDays).catch(console.error);
+  const hourly = setInterval(
+    () => {
+      forgetting = forget(sql, retentionDays).catch(console.error);
+    },
+    60 * 60 * 1000,
+  );
 
   const api =
     (handler: Handler) =>
@@ -122,8 +126,10 @@ export async function start({
     server,
     async stop() {
       clearInterval(hourly);
+      // The streams first: the server waits for the requests on their way to end
       events.close();
-      await server.stop(true);
+      await server.stop();
+      await forgetting;
       await subscription.unlisten();
     },
   };
