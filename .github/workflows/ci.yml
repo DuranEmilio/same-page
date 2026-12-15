@@ -31,3 +31,6 @@ jobs:
       - run: bun check
       - run: bun fmt --check
       - run: bun test
+        env:
+          CHAOS_CLIENTS: 50
+          CHAOS_EDITS: 100
