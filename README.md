@@ -142,3 +142,7 @@ bun check && bun fmt
 The browser tests look for Chrome where macOS and Linux install it; `CHROME` names another
 binary. `CHAOS_CLIENTS` and `CHAOS_EDITS` make the chaos test bigger: CI runs it with 50 and
 100, and its tests take 65 to 100 seconds.
+
+## License
+
+MIT

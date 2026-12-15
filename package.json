@@ -2,6 +2,7 @@
   "name": "same-page",
   "version": "0.1.0",
   "description": "A kanban board that keeps working without a connection, for Bun and PostgreSQL.",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "packageManager": "bun@1.4.4",
