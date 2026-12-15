@@ -1,0 +1,21 @@
+{
+  "name": "same-page",
+  "version": "0.1.0",
+  "description": "A kanban board that keeps working without a connection, for Bun and PostgreSQL.",
+  "private": true,
+  "type": "module",
+  "packageManager": "bun@1.4.4",
+  "engines": {
+    "bun": ">=1.4.4"
+  },
+  "scripts": {
+    "db": "docker run -d --rm --name same-page-pg -e POSTGRES_HOST_AUTH_METHOD=trust -p 127.0.0.1:54331:5432 postgres:18-alpine",
+    "test": "bun test",
+    "typecheck": "bun check",
+    "format": "bun fmt"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  }
+}
