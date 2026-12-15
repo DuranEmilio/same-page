@@ -410,8 +410,9 @@ its database.
 ## 12. Open questions
 
 1. **The name.** `same-page` is free on npm: every device ends on the same page.
-   _Still open._ The code uses it for the IndexedDB database, the BroadcastChannel and the
-   channel of `NOTIFY`, and nothing is published, so it can still change.
+   _Kept._ It names promise 5, the one the rest serve, as the names of signed-and-delivered
+   and skip-locked say what they guarantee. It does not say "offline": the first line of the
+   README does. It was still free on npm when this was answered, and nothing is published.
 2. **Does Safari keep the storage of a site that got persistent storage?** WebKit says it
    grants it based on signs such as the site being added to the Home Screen. To be tried in
    Safari before promising anything beyond section 4.
