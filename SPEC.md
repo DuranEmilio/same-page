@@ -106,20 +106,21 @@ Each of these has a test (section 9).
 
 ### Mutations
 
-| Mutation       | Arguments                          | Rejected when                                                                       |
-| -------------- | ---------------------------------- | ----------------------------------------------------------------------------------- |
-| `renameBoard`  | `title`                            | The title is not valid                                                              |
-| `createColumn` | `id`, `title`, `after`             | The id exists, the title is not valid, the board is full                            |
-| `renameColumn` | `id`, `title`                      | The column does not exist, the title is not valid                                   |
-| `moveColumn`   | `id`, `after`                      | The column does not exist                                                           |
-| `deleteColumn` | `id`                               | Never. Its cards go with it, and a deleted column is nothing to do                  |
-| `createCard`   | `id`, `column`, `title`, `after`   | The column does not exist, the id exists, the title is not valid, the board is full |
-| `editCard`     | `id`, and `title` or `description` | The card does not exist, a field is not valid                                       |
-| `moveCard`     | `id`, `column`, `after`            | The card or the column does not exist                                               |
-| `deleteCard`   | `id`                               | Never. A deleted card is nothing to do                                              |
+| Mutation       | Arguments                          | Rejected when                                                                                       |
+| -------------- | ---------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `renameBoard`  | `title`                            | The title is not valid                                                                              |
+| `createColumn` | `id`, `title`, `after`             | The id is not valid or exists, the title is not valid, the board is full                            |
+| `renameColumn` | `id`, `title`                      | The column does not exist, the title is not valid                                                   |
+| `moveColumn`   | `id`, `after`                      | The column does not exist                                                                           |
+| `deleteColumn` | `id`                               | Never. Its cards go with it, and a deleted column is nothing to do                                  |
+| `createCard`   | `id`, `column`, `title`, `after`   | The column does not exist, the id is not valid or exists, the title is not valid, the board is full |
+| `editCard`     | `id`, and `title` or `description` | The card does not exist, a field is not valid                                                       |
+| `moveCard`     | `id`, `column`, `after`            | The card or the column does not exist                                                               |
+| `deleteCard`   | `id`                               | Never. A deleted card is nothing to do                                                              |
 
 - Ids come from the client, so a card made offline already has its id: a prefix (`col_`,
-  `card_`) and a random UUID without dashes. The board's title is the row `board`.
+  `card_`) and a random UUID without dashes, in lowercase. An id of another form is not
+  valid, so a column cannot take the id of the board's title, which is the row `board`.
 - Titles have 1 to 200 characters and a description up to 10,000. A board is full at 2,000
   rows.
 - `editCard` changes only the fields it carries, so a new title does not undo someone else's
