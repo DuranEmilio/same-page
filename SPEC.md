@@ -226,12 +226,14 @@ Content-Type: application/json
 - `lastMutationId` is the last mutation of this client that the server ended. The client
   drops its pending mutations up to it.
 - `rejected` holds this client's rejections after the `lastMutationId` it sent.
-- `reset` says the client was away longer than the server keeps deletions. Then `rows` brings
-  the whole board and the client replaces its copy. Its pending mutations stay.
+- `reset` says the client was away longer than the server keeps deletions, or has a version
+  the board never had, as after its database was replaced. Then `rows` brings the whole
+  board and the client replaces its copy. Its pending mutations stay.
 
 ### Events
 
-Each event is the board's new version, `data: 44`. The client pulls when one arrives. It
+Each event is the board's new version, `data: 44`, and the first is the version when the
+stream opens. The client pulls when one arrives. It
 also pulls when the browser gets online, when the tab gets focus, and every 30 seconds, in
 case a proxy cut the stream.
 
